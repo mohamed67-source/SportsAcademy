@@ -1,0 +1,10 @@
+@page "/"
+@functions {
+    public IActionResult OnGet()
+    {
+        if (HttpContext.Session.GetInt32("UserId") == null) return RedirectToPage("/Account/Login");
+        return Page();
+    }
+}
+<h3>Sports Academy</h3>
+<p>Choose a screen from the menu above.</p>

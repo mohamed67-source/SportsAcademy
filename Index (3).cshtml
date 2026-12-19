@@ -1,0 +1,47 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Coaches = new();
+    public List<SelectListItem> Sports = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int coachId, int sportId, int isHead)
+    {
+        try
+        {
+            Db.Exec("INSERT INTO CoachSport (coach_id, sport_id, is_head_coach) VALUES (@c, @s, @h)",
+                    ("@c", coachId), ("@s", sportId), ("@h", isHead));
+            Message = "Coach assigned.";
+        }
+        catch (SqlException) { Message = "This coach is already assigned to this sport."; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Coaches = Db.Options("SELECT coach_id, first_name + ' ' + last_name FROM Coach");
+        Sports = Db.Options("SELECT sport_id, sport_name FROM Sport");
+        Rows = Db.Query(@"SELECT c.first_name + ' ' + c.last_name AS coach_name, s.sport_name, cs.assigned_on, cs.is_head_coach
+                          FROM CoachSport cs JOIN Coach c ON cs.coach_id = c.coach_id JOIN Sport s ON cs.sport_id = s.sport_id");
+    }
+}
+<h3>Assign coach to sport</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-3"><select name="coachId" class="form-select">@foreach (var c in Coaches) { <option value="@c.Value">@c.Text</option> }</select></div>
+  <div class="col-md-3"><select name="sportId" class="form-select">@foreach (var s in Sports) { <option value="@s.Value">@s.Text</option> }</select></div>
+  <div class="col-md-3"><select name="isHead" class="form-select"><option value="0">Assistant</option><option value="1">Head coach</option></select></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Assign</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Coach</th><th>Sport</th><th>Assigned on</th><th>Head coach</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["coach_name"]</td><td>@r["sport_name"]</td><td>@r["assigned_on"]</td><td>@r["is_head_coach"]</td></tr>
+  }
+  </tbody>
+</table>

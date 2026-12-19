@@ -1,0 +1,47 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Sports = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int sportId, string levelName, int levelOrder, string description)
+    {
+        try
+        {
+            Db.Exec("INSERT INTO RankOrSkillLevel (sport_id, level_name, level_order, description) VALUES (@s, @n, @o, @d)",
+                    ("@s", sportId), ("@n", levelName), ("@o", levelOrder), ("@d", description));
+            Message = "Rank added.";
+        }
+        catch (SqlException ex) { Message = "Could not add rank: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Sports = Db.Options("SELECT sport_id, sport_name FROM Sport");
+        Rows = Db.Query(@"SELECT s.sport_name, r.level_order, r.level_name, r.description
+                          FROM RankOrSkillLevel r JOIN Sport s ON r.sport_id = s.sport_id
+                          ORDER BY s.sport_name, r.level_order");
+    }
+}
+<h3>Ranks setup</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-3"><select name="sportId" class="form-select">@foreach (var s in Sports) { <option value="@s.Value">@s.Text</option> }</select></div>
+  <div class="col-md-3"><input name="levelName" class="form-control" placeholder="Level name" required /></div>
+  <div class="col-md-2"><input name="levelOrder" type="number" min="1" class="form-control" placeholder="Order" required /></div>
+  <div class="col-md-3"><input name="description" class="form-control" placeholder="Description" /></div>
+  <div class="col-md-1"><button class="btn btn-primary w-100">Add</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Sport</th><th>Order</th><th>Level</th><th>Description</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["sport_name"]</td><td>@r["level_order"]</td><td>@r["level_name"]</td><td>@r["description"]</td></tr>
+  }
+  </tbody>
+</table>

@@ -1,0 +1,53 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Schedules = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int scheduleId, DateTime sessionDate)
+    {
+        try
+        {
+            // Copies sport, coach, facility and times from the class schedule (keeps them consistent)
+            Db.Exec(@"INSERT INTO TrainingSession (schedule_id, sport_id, coach_id, facility_id, session_date, start_time, end_time)
+                      SELECT schedule_id, sport_id, coach_id, facility_id, @d, start_time, end_time
+                      FROM ClassSchedule WHERE schedule_id = @s",
+                ("@d", sessionDate), ("@s", scheduleId));
+            Message = "Session created.";
+        }
+        catch (SqlException ex) { Message = "Could not create session: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Schedules = Db.Options(@"SELECT cs.schedule_id, cs.class_name + ' (' + s.sport_name + ' - ' + cs.day_of_week + ')'
+                                 FROM ClassSchedule cs JOIN Sport s ON cs.sport_id = s.sport_id");
+        Rows = Db.Query(@"SELECT ts.session_id, ts.session_date, ts.start_time, ts.end_time, cs.class_name, s.sport_name,
+                          c.first_name + ' ' + c.last_name AS coach_name, f.facility_name, ts.status
+                          FROM TrainingSession ts JOIN ClassSchedule cs ON ts.schedule_id = cs.schedule_id
+                          JOIN Sport s ON ts.sport_id = s.sport_id JOIN Coach c ON ts.coach_id = c.coach_id
+                          JOIN Facility f ON ts.facility_id = f.facility_id
+                          ORDER BY ts.session_date DESC");
+    }
+}
+<h3>Training sessions</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-6"><select name="scheduleId" class="form-select">@foreach (var s in Schedules) { <option value="@s.Value">@s.Text</option> }</select></div>
+  <div class="col-md-3"><input name="sessionDate" type="date" class="form-control" required /></div>
+  <div class="col-md-3"><button class="btn btn-primary w-100">Create session</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>#</th><th>Date</th><th>Time</th><th>Class</th><th>Sport</th><th>Coach</th><th>Facility</th><th>Status</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["session_id"]</td><td>@r["session_date"]</td><td>@r["start_time"] - @r["end_time"]</td><td>@r["class_name"]</td>
+        <td>@r["sport_name"]</td><td>@r["coach_name"]</td><td>@r["facility_name"]</td><td>@r["status"]</td></tr>
+  }
+  </tbody>
+</table>

@@ -1,0 +1,50 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Accounts = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int userId, string firstName, string lastName, string email, string phone, string qualifications)
+    {
+        try
+        {
+            Db.Exec(@"INSERT INTO Coach (user_id, first_name, last_name, email, phone, qualifications)
+                      VALUES (@u, @f, @l, @e, @p, @q)",
+                ("@u", userId), ("@f", firstName), ("@l", lastName), ("@e", email), ("@p", phone), ("@q", qualifications));
+            Message = "Coach added.";
+        }
+        catch (SqlException ex) { Message = "Could not add coach: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Rows = Db.Query(@"SELECT c.coach_id, c.first_name, c.last_name, u.username, c.email, c.phone, c.qualifications, c.status
+                          FROM Coach c JOIN UserAccount u ON c.user_id = u.user_id");
+        Accounts = Db.Options(@"SELECT user_id, username FROM UserAccount
+                                WHERE role = 'Coach' AND user_id NOT IN (SELECT user_id FROM Coach)");
+    }
+}
+<h3>Coaches</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-2"><select name="userId" class="form-select">@foreach (var a in Accounts) { <option value="@a.Value">@a.Text</option> }</select></div>
+  <div class="col-md-2"><input name="firstName" class="form-control" placeholder="First name" required /></div>
+  <div class="col-md-2"><input name="lastName" class="form-control" placeholder="Last name" required /></div>
+  <div class="col-md-2"><input name="email" class="form-control" placeholder="Email" /></div>
+  <div class="col-md-2"><input name="phone" class="form-control" placeholder="Phone" /></div>
+  <div class="col-md-2"><input name="qualifications" class="form-control" placeholder="Qualifications" /></div>
+  <div class="col-md-12"><button class="btn btn-primary">Add coach</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Phone</th><th>Qualifications</th><th>Status</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["first_name"] @r["last_name"]</td><td>@r["username"]</td><td>@r["email"]</td><td>@r["phone"]</td><td>@r["qualifications"]</td><td>@r["status"]</td></tr>
+  }
+  </tbody>
+</table>

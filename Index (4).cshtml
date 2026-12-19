@@ -1,0 +1,45 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Members = new();
+    public List<SelectListItem> Sports = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int memberId, int sportId)
+    {
+        try
+        {
+            Db.Exec("INSERT INTO SportEnrollment (member_id, sport_id) VALUES (@m, @s)", ("@m", memberId), ("@s", sportId));
+            Message = "Member enrolled.";
+        }
+        catch (SqlException ex) { Message = "Could not enroll: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Members = Db.Options("SELECT member_id, first_name + ' ' + last_name FROM Member");
+        Sports = Db.Options("SELECT sport_id, sport_name FROM Sport");
+        Rows = Db.Query(@"SELECT e.enrollment_id, m.first_name + ' ' + m.last_name AS member_name, s.sport_name, e.enrolled_on, e.status
+                          FROM SportEnrollment e JOIN Member m ON e.member_id = m.member_id JOIN Sport s ON e.sport_id = s.sport_id");
+    }
+}
+<h3>Enroll member in a sport</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-4"><select name="memberId" class="form-select">@foreach (var m in Members) { <option value="@m.Value">@m.Text</option> }</select></div>
+  <div class="col-md-4"><select name="sportId" class="form-select">@foreach (var s in Sports) { <option value="@s.Value">@s.Text</option> }</select></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Enroll</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>#</th><th>Member</th><th>Sport</th><th>Enrolled on</th><th>Status</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["enrollment_id"]</td><td>@r["member_name"]</td><td>@r["sport_name"]</td><td>@r["enrolled_on"]</td><td>@r["status"]</td></tr>
+  }
+  </tbody>
+</table>

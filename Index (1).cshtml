@@ -1,0 +1,65 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Sessions = new();
+    public List<SelectListItem> Subscriptions = new();
+    public List<SelectListItem> Coaches = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int sessionId, int subscriptionId, string attendanceStatus, int recordedByCoachId, string remarks)
+    {
+        try
+        {
+            // Sport is taken from the session, and the subscription must be for that sport
+            int n = Db.Exec(@"INSERT INTO Attendance (session_id, subscription_id, sport_id, attendance_status, check_in_time, recorded_by_coach_id, remarks)
+                              SELECT ts.session_id, sub.subscription_id, ts.sport_id, @st, GETDATE(), @coach, @rem
+                              FROM TrainingSession ts JOIN Subscription sub ON sub.sport_id = ts.sport_id
+                              WHERE ts.session_id = @s AND sub.subscription_id = @sub",
+                ("@st", attendanceStatus), ("@coach", recordedByCoachId), ("@rem", remarks),
+                ("@s", sessionId), ("@sub", subscriptionId));
+            Message = n == 1 ? "Attendance recorded." : "This member's subscription is for a different sport than the session.";
+        }
+        catch (SqlException ex) { Message = "Could not record attendance: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Sessions = Db.Options(@"SELECT ts.session_id, CAST(ts.session_date AS VARCHAR) + ' - ' + cs.class_name + ' (' + s.sport_name + ')'
+                                FROM TrainingSession ts JOIN ClassSchedule cs ON ts.schedule_id = cs.schedule_id
+                                JOIN Sport s ON ts.sport_id = s.sport_id");
+        Subscriptions = Db.Options(@"SELECT sub.subscription_id, m.first_name + ' ' + m.last_name + ' (' + s.sport_name + ')'
+                                     FROM Subscription sub JOIN SportEnrollment e ON sub.enrollment_id = e.enrollment_id
+                                     JOIN Member m ON e.member_id = m.member_id JOIN Sport s ON sub.sport_id = s.sport_id");
+        Coaches = Db.Options("SELECT coach_id, first_name + ' ' + last_name FROM Coach");
+        Rows = Db.Query(@"SELECT ts.session_date, s.sport_name, m.first_name + ' ' + m.last_name AS member_name,
+                          a.attendance_status, c.first_name + ' ' + c.last_name AS recorded_by, a.remarks
+                          FROM Attendance a JOIN TrainingSession ts ON a.session_id = ts.session_id
+                          JOIN Sport s ON a.sport_id = s.sport_id JOIN Subscription sub ON a.subscription_id = sub.subscription_id
+                          JOIN SportEnrollment e ON sub.enrollment_id = e.enrollment_id
+                          JOIN Member m ON e.member_id = m.member_id JOIN Coach c ON a.recorded_by_coach_id = c.coach_id
+                          ORDER BY ts.session_date DESC");
+    }
+}
+<h3>Take attendance</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-3"><select name="sessionId" class="form-select">@foreach (var s in Sessions) { <option value="@s.Value">@s.Text</option> }</select></div>
+  <div class="col-md-3"><select name="subscriptionId" class="form-select">@foreach (var s in Subscriptions) { <option value="@s.Value">@s.Text</option> }</select></div>
+  <div class="col-md-2"><select name="attendanceStatus" class="form-select"><option>Present</option><option>Late</option><option>Absent</option></select></div>
+  <div class="col-md-2"><select name="recordedByCoachId" class="form-select">@foreach (var c in Coaches) { <option value="@c.Value">@c.Text</option> }</select></div>
+  <div class="col-md-2"><input name="remarks" class="form-control" placeholder="Remarks" /></div>
+  <div class="col-md-12"><button class="btn btn-primary">Save attendance</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Date</th><th>Sport</th><th>Member</th><th>Status</th><th>Recorded by</th><th>Remarks</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["session_date"]</td><td>@r["sport_name"]</td><td>@r["member_name"]</td><td>@r["attendance_status"]</td><td>@r["recorded_by"]</td><td>@r["remarks"]</td></tr>
+  }
+  </tbody>
+</table>

@@ -1,0 +1,61 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Sports = new();
+    public List<SelectListItem> Coaches = new();
+    public List<SelectListItem> Facilities = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int sportId, int coachId, int facilityId, string className, string dayOfWeek,
+        string startTime, string endTime, int maxCapacity)
+    {
+        try
+        {
+            Db.Exec(@"INSERT INTO ClassSchedule (sport_id, coach_id, facility_id, class_name, day_of_week, start_time, end_time, max_capacity)
+                      VALUES (@s, @c, @f, @n, @d, @st, @et, @m)",
+                ("@s", sportId), ("@c", coachId), ("@f", facilityId), ("@n", className), ("@d", dayOfWeek),
+                ("@st", startTime), ("@et", endTime), ("@m", maxCapacity));
+            Message = "Class added to the weekly timetable.";
+        }
+        catch (SqlException ex) { Message = "Could not add class: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Sports = Db.Options("SELECT sport_id, sport_name FROM Sport");
+        Coaches = Db.Options("SELECT coach_id, first_name + ' ' + last_name FROM Coach");
+        Facilities = Db.Options("SELECT facility_id, facility_name FROM Facility");
+        Rows = Db.Query(@"SELECT cs.day_of_week, cs.start_time, cs.end_time, cs.class_name, s.sport_name,
+                          c.first_name + ' ' + c.last_name AS coach_name, f.facility_name, cs.max_capacity
+                          FROM ClassSchedule cs JOIN Sport s ON cs.sport_id = s.sport_id
+                          JOIN Coach c ON cs.coach_id = c.coach_id JOIN Facility f ON cs.facility_id = f.facility_id");
+    }
+}
+<h3>Weekly timetable</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-2"><select name="sportId" class="form-select">@foreach (var s in Sports) { <option value="@s.Value">@s.Text</option> }</select></div>
+  <div class="col-md-2"><select name="coachId" class="form-select">@foreach (var c in Coaches) { <option value="@c.Value">@c.Text</option> }</select></div>
+  <div class="col-md-2"><select name="facilityId" class="form-select">@foreach (var f in Facilities) { <option value="@f.Value">@f.Text</option> }</select></div>
+  <div class="col-md-2"><input name="className" class="form-control" placeholder="Class name" required /></div>
+  <div class="col-md-2"><select name="dayOfWeek" class="form-select">
+    <option>Saturday</option><option>Sunday</option><option>Monday</option><option>Tuesday</option><option>Wednesday</option><option>Thursday</option><option>Friday</option></select></div>
+  <div class="col-md-1"><input name="startTime" type="time" class="form-control" required /></div>
+  <div class="col-md-1"><input name="endTime" type="time" class="form-control" required /></div>
+  <div class="col-md-1"><input name="maxCapacity" type="number" min="1" class="form-control" placeholder="Cap" required /></div>
+  <div class="col-md-12"><button class="btn btn-primary">Add class</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Day</th><th>Start</th><th>End</th><th>Class</th><th>Sport</th><th>Coach</th><th>Facility</th><th>Capacity</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["day_of_week"]</td><td>@r["start_time"]</td><td>@r["end_time"]</td><td>@r["class_name"]</td><td>@r["sport_name"]</td>
+        <td>@r["coach_name"]</td><td>@r["facility_name"]</td><td>@r["max_capacity"]</td></tr>
+  }
+  </tbody>
+</table>

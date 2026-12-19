@@ -1,0 +1,67 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Enrollments = new();
+    public List<SelectListItem> Ranks = new();
+    public List<SelectListItem> Coaches = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int enrollmentId, int rankId, int coachId, DateTime assessmentDate,
+        int skillScore, string coachFeedback, string areasToImprove)
+    {
+        try
+        {
+            // Sport is taken from the enrollment. rankId 0 means no rank (for sports without ranks).
+            Db.Exec(@"INSERT INTO ProgressRecord (enrollment_id, sport_id, coach_id, rank_id, assessment_date, skill_score, coach_feedback, areas_to_improve)
+                      SELECT e.enrollment_id, e.sport_id, @coach, @rank, @date, @score, @fb, @imp
+                      FROM SportEnrollment e WHERE e.enrollment_id = @e",
+                ("@e", enrollmentId), ("@coach", coachId), ("@rank", rankId == 0 ? null : rankId),
+                ("@date", assessmentDate), ("@score", skillScore), ("@fb", coachFeedback), ("@imp", areasToImprove));
+            Message = "Progress record saved.";
+        }
+        catch (SqlException ex) { Message = "Could not save progress: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Enrollments = Db.Options(@"SELECT e.enrollment_id, m.first_name + ' ' + m.last_name + ' - ' + s.sport_name
+                                   FROM SportEnrollment e JOIN Member m ON e.member_id = m.member_id JOIN Sport s ON e.sport_id = s.sport_id");
+        var ranks = Db.Options("SELECT rank_id, s.sport_name + ' - ' + r.level_name FROM RankOrSkillLevel r JOIN Sport s ON r.sport_id = s.sport_id");
+        Ranks = new List<SelectListItem> { new SelectListItem("No rank", "0") };
+        Ranks.AddRange(ranks);
+        Coaches = Db.Options("SELECT coach_id, first_name + ' ' + last_name FROM Coach");
+        Rows = Db.Query(@"SELECT pr.assessment_date, m.first_name + ' ' + m.last_name AS member_name, s.sport_name,
+                          rk.level_name, pr.skill_score, c.first_name + ' ' + c.last_name AS coach_name, pr.coach_feedback
+                          FROM ProgressRecord pr JOIN SportEnrollment e ON pr.enrollment_id = e.enrollment_id
+                          JOIN Member m ON e.member_id = m.member_id JOIN Sport s ON pr.sport_id = s.sport_id
+                          JOIN Coach c ON pr.coach_id = c.coach_id
+                          LEFT JOIN RankOrSkillLevel rk ON pr.rank_id = rk.rank_id
+                          ORDER BY pr.assessment_date DESC");
+    }
+}
+<h3>Add progress record</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-4"><select name="enrollmentId" class="form-select">@foreach (var e in Enrollments) { <option value="@e.Value">@e.Text</option> }</select></div>
+  <div class="col-md-3"><select name="rankId" class="form-select">@foreach (var r in Ranks) { <option value="@r.Value">@r.Text</option> }</select></div>
+  <div class="col-md-3"><select name="coachId" class="form-select">@foreach (var c in Coaches) { <option value="@c.Value">@c.Text</option> }</select></div>
+  <div class="col-md-2"><input name="assessmentDate" type="date" class="form-control" required /></div>
+  <div class="col-md-2"><input name="skillScore" type="number" min="1" max="10" class="form-control" placeholder="Score 1-10" required /></div>
+  <div class="col-md-5"><input name="coachFeedback" class="form-control" placeholder="Coach feedback" /></div>
+  <div class="col-md-5"><input name="areasToImprove" class="form-control" placeholder="Areas to improve" /></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Save</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Date</th><th>Member</th><th>Sport</th><th>Rank</th><th>Score</th><th>Coach</th><th>Feedback</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["assessment_date"]</td><td>@r["member_name"]</td><td>@r["sport_name"]</td><td>@r["level_name"]</td>
+        <td>@r["skill_score"]</td><td>@r["coach_name"]</td><td>@r["coach_feedback"]</td></tr>
+  }
+  </tbody>
+</table>

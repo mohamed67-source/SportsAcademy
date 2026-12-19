@@ -1,0 +1,29 @@
+@page
+@functions {
+    public List<Dictionary<string, object>> PresentPerSession = new();
+    public List<Dictionary<string, object>> AvgSkillPerSport = new();
+
+    public void OnGet()
+    {
+        PresentPerSession = Db.Query(@"SELECT ts.session_date, cs.class_name, s.sport_name, COUNT(a.attendance_id) AS present_count
+                                       FROM TrainingSession ts
+                                       JOIN ClassSchedule cs ON ts.schedule_id = cs.schedule_id
+                                       JOIN Sport s ON ts.sport_id = s.sport_id
+                                       LEFT JOIN Attendance a ON ts.session_id = a.session_id AND a.attendance_status = 'Present'
+                                       GROUP BY ts.session_date, cs.class_name, s.sport_name
+                                       ORDER BY ts.session_date");
+        AvgSkillPerSport = Db.Query(@"SELECT s.sport_name, COUNT(pr.progress_id) AS evaluations,
+                                      ROUND(AVG(CAST(pr.skill_score AS FLOAT)), 2) AS average_skill_score
+                                      FROM Sport s LEFT JOIN ProgressRecord pr ON s.sport_id = pr.sport_id
+                                      GROUP BY s.sport_name");
+    }
+}
+<h3>Report 4: Attendance and skill</h3>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Date</th><th>Class</th><th>Sport</th><th>Present</th></tr></thead>
+  <tbody>@foreach (var r in PresentPerSession) { <tr><td>@r["session_date"]</td><td>@r["class_name"]</td><td>@r["sport_name"]</td><td>@r["present_count"]</td></tr> }</tbody>
+</table>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Sport</th><th>Evaluations</th><th>Average skill</th></tr></thead>
+  <tbody>@foreach (var r in AvgSkillPerSport) { <tr><td>@r["sport_name"]</td><td>@r["evaluations"]</td><td>@r["average_skill_score"]</td></tr> }</tbody>
+</table>

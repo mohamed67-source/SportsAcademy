@@ -1,0 +1,60 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Accounts = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int userId, string firstName, string lastName, DateTime dateOfBirth,
+        string gender, string email, string phone, string city, string governorate)
+    {
+        try
+        {
+            Db.Exec(@"INSERT INTO Member (user_id, first_name, last_name, date_of_birth, gender, email, phone,
+                      address_city, address_governorate, status)
+                      VALUES (@u, @f, @l, @d, @g, @e, @ph, @c, @gov, 'Active')",
+                ("@u", userId), ("@f", firstName), ("@l", lastName), ("@d", dateOfBirth), ("@g", gender),
+                ("@e", email), ("@ph", phone), ("@c", city), ("@gov", governorate));
+            Message = "Member added.";
+        }
+        catch (SqlException ex) { Message = "Could not add member: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Rows = Db.Query(@"SELECT m.member_id, u.username, m.first_name, m.last_name, m.date_of_birth, m.gender,
+                          m.email, m.phone, m.address_city, m.status
+                          FROM Member m JOIN UserAccount u ON m.user_id = u.user_id ORDER BY m.last_name");
+        Accounts = Db.Options(@"SELECT user_id, username FROM UserAccount
+                                WHERE role = 'Member' AND user_id NOT IN (SELECT user_id FROM Member)");
+    }
+}
+<h3>Members</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<h5>Add member</h5>
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-3"><select name="userId" class="form-select">@foreach (var a in Accounts) { <option value="@a.Value">@a.Text</option> }</select></div>
+  <div class="col-md-2"><input name="firstName" class="form-control" placeholder="First name" required /></div>
+  <div class="col-md-2"><input name="lastName" class="form-control" placeholder="Last name" required /></div>
+  <div class="col-md-2"><input name="dateOfBirth" type="date" class="form-control" required /></div>
+  <div class="col-md-2"><select name="gender" class="form-select"><option>Male</option><option>Female</option></select></div>
+  <div class="col-md-3"><input name="email" class="form-control" placeholder="Email" /></div>
+  <div class="col-md-2"><input name="phone" class="form-control" placeholder="Phone" /></div>
+  <div class="col-md-2"><input name="city" class="form-control" placeholder="City" /></div>
+  <div class="col-md-2"><input name="governorate" class="form-control" placeholder="Governorate" /></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Add</button></div>
+</form>
+<h5>All members</h5>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Username</th><th>Name</th><th>Date of birth</th><th>Gender</th><th>Email</th><th>Phone</th><th>City</th><th>Status</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["username"]</td><td>@r["first_name"] @r["last_name"]</td><td>@r["date_of_birth"]</td><td>@r["gender"]</td>
+        <td>@r["email"]</td><td>@r["phone"]</td><td>@r["address_city"]</td><td>@r["status"]</td></tr>
+  }
+  </tbody>
+</table>

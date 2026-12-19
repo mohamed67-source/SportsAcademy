@@ -1,0 +1,24 @@
+@page
+@functions {
+    public List<Dictionary<string, object>> CoachesPerSport = new();
+    public List<Dictionary<string, object>> RanksPerSport = new();
+
+    public void OnGet()
+    {
+        CoachesPerSport = Db.Query(@"SELECT s.sport_name, COUNT(cs.coach_id) AS total_coaches
+                                     FROM Sport s LEFT JOIN CoachSport cs ON s.sport_id = cs.sport_id
+                                     GROUP BY s.sport_name");
+        RanksPerSport = Db.Query(@"SELECT s.sport_name, COUNT(r.rank_id) AS total_ranks
+                                   FROM Sport s LEFT JOIN RankOrSkillLevel r ON s.sport_id = r.sport_id
+                                   GROUP BY s.sport_name");
+    }
+}
+<h3>Report 2: Coaches and ranks per sport</h3>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Sport</th><th>Total coaches</th></tr></thead>
+  <tbody>@foreach (var r in CoachesPerSport) { <tr><td>@r["sport_name"]</td><td>@r["total_coaches"]</td></tr> }</tbody>
+</table>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Sport</th><th>Total ranks</th></tr></thead>
+  <tbody>@foreach (var r in RanksPerSport) { <tr><td>@r["sport_name"]</td><td>@r["total_ranks"]</td></tr> }</tbody>
+</table>

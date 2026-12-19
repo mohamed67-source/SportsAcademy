@@ -1,0 +1,26 @@
+@page
+@functions {
+    public List<Dictionary<string, object>> ByAge = new();
+    public List<Dictionary<string, object>> Facilities = new();
+
+    public void OnGet()
+    {
+        ByAge = Db.Query(@"SELECT age_group, gender, status, COUNT(*) AS total_members
+                           FROM (SELECT CASE WHEN DATEDIFF(YEAR, date_of_birth, GETDATE()) < 13 THEN 'Under 13'
+                                             WHEN DATEDIFF(YEAR, date_of_birth, GETDATE()) < 18 THEN '13-17'
+                                             ELSE '18+' END AS age_group, gender, status
+                                 FROM Member) m
+                           GROUP BY age_group, gender, status");
+        Facilities = Db.Query("SELECT facility_name, facility_type, capacity FROM Facility ORDER BY facility_name");
+    }
+}
+<h3>Report 1: Members by age, gender and status</h3>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Age group</th><th>Gender</th><th>Status</th><th>Total</th></tr></thead>
+  <tbody>@foreach (var r in ByAge) { <tr><td>@r["age_group"]</td><td>@r["gender"]</td><td>@r["status"]</td><td>@r["total_members"]</td></tr> }</tbody>
+</table>
+<h3>Facilities with capacity</h3>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Facility</th><th>Type</th><th>Capacity</th></tr></thead>
+  <tbody>@foreach (var r in Facilities) { <tr><td>@r["facility_name"]</td><td>@r["facility_type"]</td><td>@r["capacity"]</td></tr> }</tbody>
+</table>

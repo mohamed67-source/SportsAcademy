@@ -1,0 +1,49 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Sports = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int sportId, string planName, int durationDays, decimal price, int sessionsPerWeek, string ageGroup)
+    {
+        try
+        {
+            Db.Exec(@"INSERT INTO MembershipPlan (sport_id, plan_name, duration_days, price, sessions_per_week, age_group)
+                      VALUES (@s, @n, @d, @p, @w, @a)",
+                ("@s", sportId), ("@n", planName), ("@d", durationDays), ("@p", price), ("@w", sessionsPerWeek), ("@a", ageGroup));
+            Message = "Plan added.";
+        }
+        catch (SqlException ex) { Message = "Could not add plan: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Sports = Db.Options("SELECT sport_id, sport_name FROM Sport");
+        Rows = Db.Query(@"SELECT s.sport_name, p.plan_name, p.duration_days, p.price, p.sessions_per_week, p.age_group
+                          FROM MembershipPlan p JOIN Sport s ON p.sport_id = s.sport_id");
+    }
+}
+<h3>Membership plans</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-2"><select name="sportId" class="form-select">@foreach (var s in Sports) { <option value="@s.Value">@s.Text</option> }</select></div>
+  <div class="col-md-2"><input name="planName" class="form-control" placeholder="Plan name" required /></div>
+  <div class="col-md-2"><input name="durationDays" type="number" min="1" class="form-control" placeholder="Duration (days)" required /></div>
+  <div class="col-md-2"><input name="price" type="number" step="0.01" min="0" class="form-control" placeholder="Price" required /></div>
+  <div class="col-md-1"><input name="sessionsPerWeek" type="number" min="1" class="form-control" placeholder="Per week" /></div>
+  <div class="col-md-2"><input name="ageGroup" class="form-control" placeholder="Age group" /></div>
+  <div class="col-md-1"><button class="btn btn-primary w-100">Add</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Sport</th><th>Plan</th><th>Days</th><th>Price</th><th>Per week</th><th>Age group</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["sport_name"]</td><td>@r["plan_name"]</td><td>@r["duration_days"]</td><td>@r["price"]</td><td>@r["sessions_per_week"]</td><td>@r["age_group"]</td></tr>
+  }
+  </tbody>
+</table>

@@ -1,0 +1,23 @@
+@page
+@functions {
+    public string Message;
+
+    public IActionResult OnPost(string username, string password)
+    {
+        try
+        {
+            Db.Exec("INSERT INTO UserAccount (username, password_hash, role) VALUES (@u, @p, 'Member')",
+                    ("@u", username), ("@p", password));
+            Message = "Account created. You can log in now.";
+        }
+        catch (SqlException) { Message = "That username already exists."; }
+        return Page();
+    }
+}
+<h3>Sign up</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" style="max-width:400px">
+  <div class="mb-2"><label class="form-label">Username</label><input name="username" class="form-control" required /></div>
+  <div class="mb-2"><label class="form-label">Password</label><input name="password" type="password" class="form-control" required /></div>
+  <button class="btn btn-primary">Create account</button>
+</form>

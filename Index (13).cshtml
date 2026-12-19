@@ -1,0 +1,59 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+    public List<SelectListItem> Enrollments = new();
+    public List<SelectListItem> Plans = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(int enrollmentId, int planId, DateTime startDate)
+    {
+        try
+        {
+            // Plan must belong to the same sport as the enrollment (keeps sport_id consistent)
+            int n = Db.Exec(@"INSERT INTO Subscription (enrollment_id, plan_id, sport_id, start_date, end_date, price_charged)
+                              SELECT e.enrollment_id, p.plan_id, p.sport_id, @start, DATEADD(DAY, p.duration_days, @start), p.price
+                              FROM SportEnrollment e JOIN MembershipPlan p ON p.sport_id = e.sport_id
+                              WHERE e.enrollment_id = @e AND p.plan_id = @p",
+                            ("@start", startDate), ("@e", enrollmentId), ("@p", planId));
+            Message = n == 1 ? "Subscription created." : "This plan is for a different sport than the enrollment.";
+        }
+        catch (SqlException ex) { Message = "Could not subscribe: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load()
+    {
+        Enrollments = Db.Options(@"SELECT e.enrollment_id, m.first_name + ' ' + m.last_name + ' (' + s.sport_name + ')'
+                                   FROM SportEnrollment e JOIN Member m ON e.member_id = m.member_id JOIN Sport s ON e.sport_id = s.sport_id");
+        Plans = Db.Options(@"SELECT p.plan_id, s.sport_name + ' - ' + p.plan_name + ' ($' + CAST(p.price AS VARCHAR) + ')'
+                             FROM MembershipPlan p JOIN Sport s ON p.sport_id = s.sport_id");
+        Rows = Db.Query(@"SELECT sub.subscription_id, m.first_name + ' ' + m.last_name AS member_name, s.sport_name,
+                          p.plan_name, sub.start_date, sub.end_date, sub.price_charged, sub.status
+                          FROM Subscription sub
+                          JOIN SportEnrollment e ON sub.enrollment_id = e.enrollment_id
+                          JOIN Member m ON e.member_id = m.member_id
+                          JOIN Sport s ON sub.sport_id = s.sport_id
+                          JOIN MembershipPlan p ON sub.plan_id = p.plan_id");
+    }
+}
+<h3>Subscribe</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-4"><select name="enrollmentId" class="form-select">@foreach (var e in Enrollments) { <option value="@e.Value">@e.Text</option> }</select></div>
+  <div class="col-md-4"><select name="planId" class="form-select">@foreach (var p in Plans) { <option value="@p.Value">@p.Text</option> }</select></div>
+  <div class="col-md-2"><input name="startDate" type="date" class="form-control" required /></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Subscribe</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>#</th><th>Member</th><th>Sport</th><th>Plan</th><th>Start</th><th>End</th><th>Price</th><th>Status</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["subscription_id"]</td><td>@r["member_name"]</td><td>@r["sport_name"]</td><td>@r["plan_name"]</td>
+        <td>@r["start_date"]</td><td>@r["end_date"]</td><td>@r["price_charged"]</td><td>@r["status"]</td></tr>
+  }
+  </tbody>
+</table>

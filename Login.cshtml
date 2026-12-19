@@ -1,0 +1,25 @@
+@page
+@functions {
+    public string Error;
+
+    public IActionResult OnPost(string username, string password)
+    {
+        var rows = Db.Query(@"SELECT user_id, role FROM UserAccount
+                              WHERE username = @u AND password_hash = @p AND is_active = 1",
+                            ("@u", username), ("@p", password));
+        if (rows.Count == 0) { Error = "Invalid login or inactive account."; return Page(); }
+
+        HttpContext.Session.SetInt32("UserId", Convert.ToInt32(rows[0]["user_id"]));
+        HttpContext.Session.SetString("Role", rows[0]["role"].ToString());
+        Db.Exec("UPDATE UserAccount SET last_login_at = GETDATE() WHERE user_id = @id", ("@id", rows[0]["user_id"]));
+        return RedirectToPage("/Index");
+    }
+}
+<h3>Login</h3>
+@if (Error != null) { <div class="alert alert-danger">@Error</div> }
+<form method="post" style="max-width:400px">
+  <div class="mb-2"><label class="form-label">Username</label><input name="username" class="form-control" required /></div>
+  <div class="mb-2"><label class="form-label">Password</label><input name="password" type="password" class="form-control" required /></div>
+  <button class="btn btn-primary">Login</button>
+  <a class="ms-2" href="/Account/Signup">Sign up</a>
+</form>

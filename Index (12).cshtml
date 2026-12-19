@@ -1,0 +1,40 @@
+@page
+@functions {
+    public string Message;
+    public List<Dictionary<string, object>> Rows = new();
+
+    public void OnGet() => Load();
+
+    public IActionResult OnPost(string sportName, string description, int hasRank, int minAge)
+    {
+        try
+        {
+            Db.Exec(@"INSERT INTO Sport (sport_name, description, has_rank_system, min_age)
+                      VALUES (@n, @d, @r, @m)", ("@n", sportName), ("@d", description), ("@r", hasRank), ("@m", minAge));
+            Message = "Sport added.";
+        }
+        catch (SqlException ex) { Message = "Could not add sport: " + ex.Message; }
+        Load();
+        return Page();
+    }
+
+    void Load() => Rows = Db.Query("SELECT sport_id, sport_name, description, has_rank_system, min_age, is_active FROM Sport ORDER BY sport_name");
+}
+<h3>Sports</h3>
+@if (Message != null) { <div class="alert alert-info">@Message</div> }
+<form method="post" class="row g-2 mb-4">
+  <div class="col-md-2"><input name="sportName" class="form-control" placeholder="Sport name" required /></div>
+  <div class="col-md-4"><input name="description" class="form-control" placeholder="Description" /></div>
+  <div class="col-md-2"><select name="hasRank" class="form-select"><option value="1">Has ranks</option><option value="0">No ranks</option></select></div>
+  <div class="col-md-2"><input name="minAge" type="number" min="0" class="form-control" placeholder="Min age" required /></div>
+  <div class="col-md-2"><button class="btn btn-primary w-100">Add</button></div>
+</form>
+<table class="table table-sm table-striped">
+  <thead><tr><th>Sport</th><th>Description</th><th>Has ranks</th><th>Min age</th><th>Active</th></tr></thead>
+  <tbody>
+  @foreach (var r in Rows)
+  {
+    <tr><td>@r["sport_name"]</td><td>@r["description"]</td><td>@r["has_rank_system"]</td><td>@r["min_age"]</td><td>@r["is_active"]</td></tr>
+  }
+  </tbody>
+</table>
